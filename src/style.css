@@ -255,6 +255,8 @@ button.primary:disabled { opacity: 0.6; }
 .panel h3 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: normal; letter-spacing: 1px; }
 
 .panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* 需要显式覆盖：上面的 display:flex 会压过浏览器默认的 [hidden] { display:none } */
+.panel label[hidden] { display: none; }
 .panel input[type="number"], .panel select { width: 130px; height: 24px; }
 .panel input[type="range"] { width: 130px; }
 .panel input[type="color"] { width: 130px; height: 24px; padding: 0 2px; border: 1px solid var(--border); border-radius: 3px; background: #fff; }
