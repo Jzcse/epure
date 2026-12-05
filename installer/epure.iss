@@ -68,7 +68,6 @@ Filename: "{code:WpsExe}"; Description: "立即启动 WPS 文字"; Flags: postin
 [Code]
 const
   ENTRY_LOCAL = '<jsplugin name="{#AddinName}"';
-  ENTRY_ONLINE = '<jspluginonline name="{#AddinName}"';
 
 function PublishXml: String;
 begin
@@ -90,33 +89,51 @@ begin
   SaveStringToFile(FileName, Utf8Encode(Text), False);
 end;
 
-{ 去掉所有以 Start 开头的 <... /> 条目（含所在行） }
-function RemoveTag(S, Start: String): String;
-var
-  P, Q, LineStart: Integer;
-  Tail: String;
+{ 从 Start 位置开始查找子串（Inno 的 Pascal Script 没有 PosEx） }
+function PosFrom(const S, Sub: String; Start: Integer): Integer;
 begin
-  Result := S;
-  P := Pos(Start, Result);
-  while P > 0 do
+  if (Start < 1) or (Start > Length(S)) then
+    Result := 0
+  else
   begin
-    Tail := Copy(Result, P, Length(Result));
-    Q := Pos('/>', Tail);
-    if Q = 0 then Break;
-    LineStart := P;
-    while (LineStart > 1) and ((Result[LineStart - 1] = ' ') or (Result[LineStart - 1] = #9)) do
-      LineStart := LineStart - 1;
-    Delete(Result, LineStart, (P - LineStart) + Q + 1);
-    if (LineStart <= Length(Result)) and (Result[LineStart] = #13) then Delete(Result, LineStart, 1);
-    if (LineStart <= Length(Result)) and (Result[LineStart] = #10) then Delete(Result, LineStart, 1);
-    P := Pos(Start, Result);
+    Result := Pos(Sub, Copy(S, Start, Length(S) - Start + 1));
+    if Result > 0 then Result := Result + Start - 1;
   end;
 end;
 
-{ 去掉本加载项的本地与网址（开发版）条目，避免出现两个选项卡 }
+{ 删除所有 name="Name" 的 <TagStart …/> 条目（含所在行）。
+  不能按固定前缀匹配：WPS 会重写 publish.xml 并改变属性顺序，name 可能排到最后。 }
+function RemoveNamedTag(S, TagStart, Name: String): String;
+var
+  P, Q, LineStart: Integer;
+  TagText: String;
+begin
+  Result := S;
+  P := Pos(TagStart, Result);
+  while P > 0 do
+  begin
+    Q := Pos('>', Copy(Result, P, Length(Result)));
+    if Q = 0 then Break;
+    TagText := Copy(Result, P, Q);
+    if Pos('name="' + Name + '"', TagText) > 0 then
+    begin
+      LineStart := P;
+      while (LineStart > 1) and ((Result[LineStart - 1] = ' ') or (Result[LineStart - 1] = #9)) do
+        LineStart := LineStart - 1;
+      Delete(Result, LineStart, (P - LineStart) + Q);
+      if (LineStart <= Length(Result)) and (Result[LineStart] = #13) then Delete(Result, LineStart, 1);
+      if (LineStart <= Length(Result)) and (Result[LineStart] = #10) then Delete(Result, LineStart, 1);
+      P := Pos(TagStart, Result);
+    end
+    else
+      P := PosFrom(Result, TagStart, P + Length(TagStart));
+  end;
+end;
+
+{ 去掉本加载项已有的条目（本地与开发用的网址条目），避免重复 }
 function RemoveEntry(S: String): String;
 begin
-  Result := RemoveTag(RemoveTag(S, ENTRY_LOCAL), ENTRY_ONLINE);
+  Result := RemoveNamedTag(RemoveNamedTag(S, '<jsplugin ', '{#AddinName}'), '<jspluginonline ', '{#AddinName}');
 end;
 
 procedure RegisterAddin;
@@ -141,7 +158,7 @@ var
 begin
   if not FileExists(PublishXml) then Exit;
   S := ReadUtf8(PublishXml);
-  if Pos(ENTRY_LOCAL, S) > 0 then WriteUtf8(PublishXml, RemoveTag(S, ENTRY_LOCAL));
+  if Pos('name="{#AddinName}"', S) > 0 then WriteUtf8(PublishXml, RemoveEntry(S));
 end;
 
 function WpsInstallRoot: String;
